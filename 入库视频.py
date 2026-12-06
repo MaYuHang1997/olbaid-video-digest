@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-"""视频入库命令：本地文件或B站链接 -> 关键帧 + Qwen4分镜digest + meta + 首页索引
-用法: python 入库视频.py <本地路径|B站链接> [--slug 名称] [--repo 仓库根]
-幂等：frames 非空跳过抽帧；digest.md 存在跳过生成；meta/README 每次重建。
+"""B站入栈命令：一条B站链接 -> curl可达公开内容(简介/评论/标签/数据/弹幕/字幕) + digest payload 打包入栈
+用法: python 入库视频.py <B站链接> [--slug 名称] [--repo 仓库根] [--no-push]
+幂等：frames 非空跳过抽帧；digest.md 存在跳过生成；bili.json/meta/README 每次重建。
+入栈后自动 git add/commit/push（SSH 通道），--no-push 可关。
 """
-import base64, hashlib, json, os, re, subprocess, sys, time, urllib.request
+import base64, hashlib, json, os, re, subprocess, sys, time, urllib.request, zlib
 
 BASE = r'D:\Documents\qwen-agent\mnBD53Auzt\default'
 FF = os.path.join(BASE, 'ffmpeg', 'ffmpeg.exe')
@@ -11,10 +12,18 @@ FFP = os.path.join(BASE, 'ffmpeg', 'ffprobe.exe')
 PY = sys.executable
 REPO = os.path.dirname(os.path.abspath(__file__))
 SERVER = 'http://127.0.0.1:8082'
+UA = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+      'Referer': 'https://www.bilibili.com/'}
 
 def run(cmd, **kw):
-    r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', **kw)
-    return r
+    return subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace', **kw)
+
+def jget(url):
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=25)
+        return json.load(r)
+    except Exception as e:
+        return {'code': -1, 'message': str(e)[:150]}
 
 def probe(video):
     r = run([FFP, '-v', 'error', '-show_entries',
@@ -31,61 +40,103 @@ def health():
     except Exception:
         return False
 
-def bili_meta(url):
-    """抓取B站标题/UP主/上传日期用于署名；失败返回空字典不阻断入库"""
-    env = dict(os.environ)
-    env['PYTHONPATH'] = os.path.join(BASE, 'video-tools')
-    r = subprocess.run([PY, '-m', 'yt_dlp', '--no-warnings', '--skip-download',
-                        '--print', '%(title)s\t%(uploader)s\t%(uploader_id)s\t%(upload_date)s',
-                        url], env=env, capture_output=True, text=True,
-                       encoding='utf-8', errors='replace', timeout=120)
-    if r.returncode != 0 or not r.stdout.strip():
-        return {}
-    parts = r.stdout.strip().splitlines()[-1].split('\t')
-    while len(parts) < 4:
-        parts.append('')
-    return {'bili_title': parts[0], 'bili_uploader': parts[1],
-            'bili_uploader_id': parts[2], 'bili_upload_date': parts[3]}
+def fetch_bili(bvid):
+    """curl 可达的B站公开内容；不可达的记 null 不伪造"""
+    out = {'bvid': bvid, 'fetched_at': time.strftime('%Y-%m-%dT%H:%M:%S+08:00')}
+    view = jget(f'https://api.bilibili.com/x/web-interface/view?bvid={bvid}')
+    d = view.get('data') or {}
+    out['view_code'] = view.get('code')
+    out['title'] = d.get('title')
+    out['desc'] = d.get('desc')
+    out['owner'] = d.get('owner')
+    out['stat'] = d.get('stat')
+    out['pubdate'] = d.get('pubdate')
+    out['tname'] = d.get('tname')
+    out['pages'] = [{'cid': p.get('cid'), 'part': p.get('part'), 'duration': p.get('duration')}
+                    for p in (d.get('pages') or [])]
+    aid, cid = d.get('aid'), d.get('cid')
+    tags = jget(f'https://api.bilibili.com/x/tag/archive/tags?bvid={bvid}')
+    out['tags'] = [t.get('tag_name') for t in (tags.get('data') or [])] if tags.get('code') == 0 else None
+    # 评论：旧接口免登录可达，逐页抓热评（上限5页），记总数与实抓数
+    replies, pn, total = [], 1, (d.get('stat') or {}).get('reply')
+    while pn <= 5:
+        rp = jget(f'https://api.bilibili.com/x/v2/reply?type=1&oid={aid}&sort=2&pn={pn}&ps=20')
+        if rp.get('code') != 0:
+            break
+        rs = (rp.get('data') or {}).get('replies') or []
+        if not rs:
+            break
+        for r in rs:
+            replies.append({'uname': (r.get('member') or {}).get('uname'),
+                            'like': r.get('like'), 'ctime': r.get('ctime'),
+                            'message': (r.get('content') or {}).get('message')})
+        pn += 1
+        time.sleep(0.4)
+    out['comments'] = {'total': total, 'fetched': len(replies), 'sort': 'hot', 'items': replies}
+    # 弹幕：list.so 为 deflate 压缩 XML
+    out['danmaku'] = None
+    try:
+        raw = urllib.request.urlopen(urllib.request.Request(
+            f'https://api.bilibili.com/x/v1/dm/list.so?oid={cid}', headers=UA), timeout=25).read()
+        xml = zlib.decompress(raw, -15).decode('utf-8', 'replace')
+        dms = re.findall(r'<d p="([^"]+)">([^<]*)</d>', xml)
+        out['danmaku'] = {'fetched': len(dms),
+                          'items': [{'p': p, 'text': t} for p, t in dms[:500]]}
+    except Exception:
+        pass
+    # 字幕：有则抓 JSON，无则 null
+    out['subtitles'] = None
+    pl = jget(f'https://api.bilibili.com/x/player/v2?bvid={bvid}&cid={cid}')
+    subs = ((pl.get('data') or {}).get('subtitle') or {}).get('subtitles') or []
+    if subs:
+        got = []
+        for s in subs[:2]:
+            u = s.get('subtitle_url') or ''
+            if u.startswith('//'):
+                u = 'https:' + u
+            sj = jget(u)
+            got.append({'lan': s.get('lan'), 'body': sj.get('body')})
+        out['subtitles'] = got
+    return out
 
 def main():
-    args = [a for a in sys.argv[1:]]
-    slug = None; repo = REPO
+    args = list(sys.argv[1:])
+    slug = None; repo = REPO; push = True
     if '--slug' in args:
         i = args.index('--slug'); slug = args[i+1]; del args[i:i+2]
     if '--repo' in args:
         i = args.index('--repo'); repo = args[i+1]; del args[i:i+2]
+    if '--no-push' in args:
+        push = False; args.remove('--no-push')
     src = args[0]
+    m = re.search(r'(BV[0-9A-Za-z]+)', src)
+    if not m:
+        print('ONLY BILIBILI LINKS ACCEPTED (BV...):', src); sys.exit(1)
+    bvid = m.group(1)
+    source_url = f'https://www.bilibili.com/video/{bvid}'
 
-    # 1) 输入归一：链接先下载 + 抓署名元数据
-    source_url = None
-    attribution = {}
-    if src.startswith('http'):
-        source_url = src
-        attribution = bili_meta(src)
-        if attribution:
-            print('attribution:', attribution.get('bili_title'), '|', attribution.get('bili_uploader'))
-        dl = os.path.join(BASE, 'video-tools', '下载B站.py')
-        r = run([PY, dl, src, os.path.join(BASE, 'video-tools', 'downloads')])
-        if r.returncode != 0:
-            print('DOWNLOAD FAIL:', r.stdout[-400:], r.stderr[-400:]); sys.exit(1)
-        video = r.stdout.strip().splitlines()[-1]
-    else:
-        video = os.path.abspath(src)
-    if not os.path.exists(video):
-        print('VIDEO NOT FOUND:', video); sys.exit(1)
+    bili = fetch_bili(bvid)
+    print('bili fetched: title=', bili.get('title'), 'comments=', bili['comments']['fetched'],
+          'danmaku=', (bili.get('danmaku') or {}).get('fetched'))
+
+    dl = os.path.join(BASE, 'video-tools', '下载B站.py')
+    r = run([PY, dl, source_url, os.path.join(BASE, 'video-tools', 'downloads')])
+    if r.returncode != 0:
+        print('DOWNLOAD FAIL:', r.stdout[-300:], r.stderr[-300:]); sys.exit(1)
+    video = r.stdout.strip().splitlines()[-1]
 
     if not slug:
-        slug = re.sub(r'[^\w.-]', '_', os.path.splitext(os.path.basename(video))[0])
+        slug = bvid
     vdir = os.path.join(repo, slug)
     fdir = os.path.join(vdir, 'frames')
     os.makedirs(fdir, exist_ok=True)
+    with open(os.path.join(vdir, 'bili.json'), 'w', encoding='utf-8') as f:
+        json.dump(bili, f, ensure_ascii=False, indent=2)
 
     dur, w, h = probe(video)
-    # 自适应抽帧率：视觉预算约40 token/秒视频，长视频自动降采样防超上下文
     fps = round(min(2.0, max(0.1, 40.0 / dur)), 2)
     print(f'slug={slug} dur={dur:.1f}s {w}x{h} fps={fps}')
 
-    # 2) 抽帧（幂等）
     if not any(f.endswith('.jpg') for f in os.listdir(fdir)):
         r = run([FF, '-y', '-v', 'error', '-i', video, '-vf', f'fps={fps}', '-q:v', '2',
                  os.path.join(fdir, 'f%03d.jpg')])
@@ -94,7 +145,6 @@ def main():
     frames = sorted(f for f in os.listdir(fdir) if f.endswith('.jpg'))
     print('frames:', len(frames))
 
-    # 3) digest（幂等）
     dpath = os.path.join(vdir, 'digest.md')
     if not os.path.exists(dpath):
         if not health():
@@ -117,41 +167,38 @@ def main():
         with urllib.request.urlopen(req, timeout=900) as r:
             res = json.load(r)
         content = res['choices'][0]['message']['content']
-        # 署名头：标题/UP主/来源/AI标识（版权配套）
-        head = []
-        if attribution.get('bili_title'):
-            head.append(f"> **原片**：{attribution['bili_title']}")
-        if attribution.get('bili_uploader'):
-            head.append(f"> **UP主/版权方**：{attribution['bili_uploader']}（B站 UID {attribution.get('bili_uploader_id','')}）")
-        if source_url:
-            head.append(f"> **来源**：{source_url}")
-        head.append('> **AI 生成内容**：以下分镜由 Qwen4-35B-A3B 转述，时间戳为估计值；版权归原作者/版权方所有，详见 [COPYRIGHT.md](../COPYRIGHT.md)')
+        head = [f"> **原片**：{bili.get('title')}",
+                f"> **UP主/版权方**：{(bili.get('owner') or {}).get('name')}（B站 UID {(bili.get('owner') or {}).get('mid')}）",
+                f"> **来源**：{source_url}",
+                '> **AI 生成内容**：以下分镜由 Qwen4-35B-A3B 转述，时间戳为估计值；版权归原作者/版权方所有，详见 [COPYRIGHT.md](../COPYRIGHT.md)']
         content = '\n'.join(head) + '\n\n' + content
         with open(dpath, 'w', encoding='utf-8') as f:
             f.write(content)
-        print(f'digest generated in {time.time()-t0:.0f}s, usage={res.get("usage",{}).get("total_tokens")}')
+        print(f'digest generated in {time.time()-t0:.0f}s')
     else:
         print('digest exists, skip')
 
-    # 4) meta（重建）
     sha = hashlib.sha256()
     with open(video, 'rb') as f:
         for chunk in iter(lambda: f.read(1 << 20), b''):
             sha.update(chunk)
     meta = {
-        'slug': slug, 'source_file': os.path.basename(video), 'source_url': source_url,
+        'slug': slug, 'bvid': bvid, 'source_url': source_url,
         'source_sha256': sha.hexdigest().upper(), 'duration_sec': round(dur, 2),
-        'width': w, 'height': h, 'fps_extract': fps, 'fps_digest': fps,
-        'frames': len(frames),
+        'width': w, 'height': h, 'fps_extract': fps, 'frames': len(frames),
+        'bili_title': bili.get('title'), 'bili_uploader': (bili.get('owner') or {}).get('name'),
+        'bili_uploader_id': (bili.get('owner') or {}).get('mid'),
+        'comments_total': bili['comments']['total'], 'comments_fetched': bili['comments']['fetched'],
+        'danmaku_fetched': (bili.get('danmaku') or {}).get('fetched'),
+        'has_subtitles': bool(bili.get('subtitles')),
         'model': 'Qwen4-35B-A3B (UD-IQ4_XS, ROCm10+MTP, local llama.cpp b13002)',
         'generated_at': time.strftime('%Y-%m-%dT%H:%M:%S+08:00'),
-        'note': 'digest 为有损转述,时间戳为模型估计;关键帧由 ffmpeg 固定间隔抽取,非模型输出;无音频转写',
+        'note': 'digest 为有损转述,时间戳为模型估计;关键帧稀疏采样;评论/弹幕为免登录接口实抓子集,非全量',
     }
-    meta.update(attribution)
     with open(os.path.join(vdir, 'meta.json'), 'w', encoding='utf-8') as f:
         json.dump(meta, f, ensure_ascii=False, indent=2)
 
-    # 5) README 索引（重建）
+    # README 索引（重建）
     entries = []
     for name in sorted(os.listdir(repo)):
         mp = os.path.join(repo, name, 'meta.json')
@@ -159,24 +206,25 @@ def main():
             with open(mp, encoding='utf-8') as f:
                 entries.append(json.load(f))
     lines = [
-        '# 视频分镜库 (Video Digest Repo)', '',
-        '把视频嚼碎成任何 AI 助理都能消费的形态：**关键帧（图）+ 带时间戳分镜（文）+ 烧录字幕（文）**。',
+        '# B站入栈档案 (Bili Stack Archive)', '',
+        '每条B站链接一次入栈：**curl 可达的公开内容（简介/评论/标签/数据/弹幕/字幕）+ 关键帧 + AI 分镜 digest** 打包成一个子文件夹。',
         '没有原生视频通道的助理/朋友，读图文即可参与讨论。', '',
         '- 消费协议（给 AI 助理）：[FOR_AGENTS.md](FOR_AGENTS.md)',
-        '- 生产管道：Qwen4-35B-A3B 本地原生视频理解 + ffmpeg 抽帧，`入库视频.py` 一条命令增量维护',
-        '- ⚠️ 有损声明：分镜为模型转述、时间戳为估计值；关键帧为稀疏采样；不含音频转写', '',
+        '- 版权与来源声明：[COPYRIGHT.md](COPYRIGHT.md)',
+        '- 入栈命令：`python 入库视频.py <B站链接>`（自动抓取+digest+提交推送）',
+        '- ⚠️ 有损声明：分镜为模型转述、时间戳为估计值；关键帧稀疏采样；评论/弹幕为免登录接口实抓子集（meta 记总数与实抓数）', '',
         '## 索引', '',
-        '| 视频 | 标题 | UP主/版权方 | 时长 | 帧数 | 分镜 | 来源 |',
-        '|---|---|---|---|---|---|---|',
+        '| 入栈 | 标题 | UP主/版权方 | 时长 | 帧 | 评论(抓/总) | 分镜 | 来源 |',
+        '|---|---|---|---|---|---|---|---|',
     ]
     for e in entries:
-        src_label = f"[链接]({e['source_url']})" if e.get('source_url') else e['source_file']
         title = e.get('bili_title') or e['slug']
-        up = e.get('bili_uploader') or '（本地/未署名）'
-        lines.append(f"| {e['slug']} | {title} | {up} | {e['duration_sec']}s | {e['frames']} | [digest]({e['slug']}/digest.md) | {src_label} |")
+        up = e.get('bili_uploader') or '（未署名）'
+        cm = f"{e.get('comments_fetched', '?')}/{e.get('comments_total', '?')}"
+        lines.append(f"| {e['slug']} | {title} | {up} | {e['duration_sec']}s | {e['frames']} | {cm} | [digest]({e['slug']}/digest.md) | [链接]({e['source_url']}) |")
     if entries:
         latest = max(entries, key=lambda e: e.get('generated_at', ''))
-        lines += ['', '## 最新入库预览', '']
+        lines += ['', '## 最新入栈预览', '']
         lframes = sorted(os.listdir(os.path.join(repo, latest['slug'], 'frames')))
         pick = [lframes[0], lframes[len(lframes)//2], lframes[-1]] if len(lframes) >= 3 else lframes
         for fn in pick:
@@ -184,6 +232,16 @@ def main():
     with open(os.path.join(repo, 'README.md'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
     print('README rebuilt,', len(entries), 'entries')
+
+    if push:
+        run(['git', 'add', '-A'], cwd=repo)
+        c = run(['git', '-c', 'user.name=video-digest-bot', '-c', 'user.email=bot@local',
+                 'commit', '-m', f'stack: {bvid} {bili.get("title") or ""}'], cwd=repo)
+        if c.returncode == 0:
+            p = run(['git', 'push', 'origin', 'main'], cwd=repo)
+            print('PUSH:', 'OK' if p.returncode == 0 else p.stderr[-200:])
+        else:
+            print('COMMIT:', c.stdout[-150:], c.stderr[-150:])
     print('DONE:', vdir)
 
 if __name__ == '__main__':

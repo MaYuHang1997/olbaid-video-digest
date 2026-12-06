@@ -1,21 +1,22 @@
-# 视频分镜库 (Video Digest Repo)
+# B站入栈档案 (Bili Stack Archive)
 
-把视频嚼碎成任何 AI 助理都能消费的形态：**关键帧（图）+ 带时间戳分镜（文）+ 烧录字幕（文）**。
+每条B站链接一次入栈：**curl 可达的公开内容（简介/评论/标签/数据/弹幕/字幕）+ 关键帧 + AI 分镜 digest** 打包成一个子文件夹。
 没有原生视频通道的助理/朋友，读图文即可参与讨论。
 
 - 消费协议（给 AI 助理）：[FOR_AGENTS.md](FOR_AGENTS.md)
-- 生产管道：Qwen4-35B-A3B 本地原生视频理解 + ffmpeg 抽帧，`入库视频.py` 一条命令增量维护
-- ⚠️ 有损声明：分镜为模型转述、时间戳为估计值；关键帧为稀疏采样；不含音频转写
+- 版权与来源声明：[COPYRIGHT.md](COPYRIGHT.md)
+- 入栈命令：`python 入库视频.py <B站链接>`（自动抓取+digest+提交推送）
+- ⚠️ 有损声明：分镜为模型转述、时间戳为估计值；关键帧稀疏采样；评论/弹幕为免登录接口实抓子集（meta 记总数与实抓数）
 
 ## 索引
 
-| 视频 | 标题 | UP主/版权方 | 时长 | 帧数 | 分镜 | 来源 |
-|---|---|---|---|---|---|---|
-| BV1GJ411x7h7 | 【官方 MV】Never Gonna Give You Up - Rick Astley | 索尼音乐中国 | 212.31s | 40 | [digest](BV1GJ411x7h7/digest.md) | [链接](https://www.bilibili.com/video/BV1GJ411x7h7) |
-| QQ20261113-05930 | QQ20261113-05930 | （本地/未署名） | 20.62s | 10 | [digest](QQ20261113-05930/digest.md) | QQ20261113-05930.mp4 |
+| 入栈 | 标题 | UP主/版权方 | 时长 | 帧 | 评论(抓/总) | 分镜 | 来源 |
+|---|---|---|---|---|---|---|---|
+| BV1GJ411x7h7 | 【官方 MV】Never Gonna Give You Up - Rick Astley | 索尼音乐中国 | 212.31s | 40 | 3/243163 | [digest](BV1GJ411x7h7/digest.md) | [链接](https://www.bilibili.com/video/BV1GJ411x7h7) |
+| QQ20261113-05930 | QQ20261113-05930 | （未署名） | 20.62s | 10 | ?/? | [digest](QQ20261113-05930/digest.md) | [链接](None) |
 
-## 最新入库预览
+## 最新入栈预览
 
-![QQ20261113-05930](QQ20261113-05930/frames/f001.jpg)
-![QQ20261113-05930](QQ20261113-05930/frames/f006.jpg)
-![QQ20261113-05930](QQ20261113-05930/frames/f010.jpg)
+![BV1GJ411x7h7](BV1GJ411x7h7/frames/f001.jpg)
+![BV1GJ411x7h7](BV1GJ411x7h7/frames/f021.jpg)
+![BV1GJ411x7h7](BV1GJ411x7h7/frames/f040.jpg)
