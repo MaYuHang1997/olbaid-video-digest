@@ -1,0 +1,19 @@
+{
+  "slug": "BV1GJ411x7h7",
+  "source_file": "BV1GJ411x7h7.mp4",
+  "source_url": "https://www.bilibili.com/video/BV1GJ411x7h7",
+  "source_sha256": "5A574E62A5EF2FAA9068145B69C4C3EED8CE8ACD93062BE6A48BAEBA78E801F5",
+  "duration_sec": 212.31,
+  "width": 1280,
+  "height": 720,
+  "fps_extract": 0.19,
+  "fps_digest": 0.19,
+  "frames": 40,
+  "model": "Qwen4-35B-A3B (UD-IQ4_XS, ROCm10+MTP, local llama.cpp b13002)",
+  "generated_at": "2026-12-06T18:23:03+08:00",
+  "note": "digest 为有损转述,时间戳为模型估计;关键帧由 ffmpeg 固定间隔抽取,非模型输出;无音频转写",
+  "bili_title": "【官方 MV】Never Gonna Give You Up - Rick Astley",
+  "bili_uploader": "索尼音乐中国",
+  "bili_uploader_id": "486906719",
+  "bili_upload_date": "20191231"
+}

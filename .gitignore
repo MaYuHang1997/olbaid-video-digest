@@ -1,0 +1,26 @@
+# 原片与可还原原片的连续片段永不入库（版权红线）
+*.mp4
+*.mkv
+*.flv
+*.webm
+*.avi
+*.mov
+*.ts
+*.m4s
+*.mp3
+*.m4a
+*.wav
+*.aac
+
+# 下载/处理中间产物
+downloads/
+video-tools/
+*.part
+*.ytdl
+frames_log.txt
+
+# 本地工具与缓存
+__pycache__/
+*.pyc
+.qwen/
+.zvec-grep/
