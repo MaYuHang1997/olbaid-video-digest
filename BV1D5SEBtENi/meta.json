@@ -13,9 +13,9 @@
   "bili_uploader_id": 1377974508,
   "comments_total": 4901,
   "comments_fetched": 3,
-  "danmaku_fetched": 156,
+  "danmaku_fetched": 157,
   "has_subtitles": false,
   "model": "Qwen4-35B-A3B (UD-IQ4_XS, ROCm10+MTP, local llama.cpp b13002)",
-  "generated_at": "2026-12-06T20:29:17+08:00",
+  "generated_at": "2026-12-06T20:42:04+08:00",
   "note": "digest 为有损转述,时间戳为模型估计;关键帧稀疏采样;评论/弹幕为免登录接口实抓子集,非全量"
 }

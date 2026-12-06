@@ -18,6 +18,6 @@
 
 ## 最新入栈预览
 
-![BV1D5SEBtENi](BV1D5SEBtENi/frames/f001.jpg)
-![BV1D5SEBtENi](BV1D5SEBtENi/frames/f021.jpg)
-![BV1D5SEBtENi](BV1D5SEBtENi/frames/f040.jpg)
+![BV1D5SEBtENi](https://cdn.jsdelivr.net/gh/MaYuHang1997/olbaid-video-digest@main/BV1D5SEBtENi/frames/f001.jpg)
+![BV1D5SEBtENi](https://cdn.jsdelivr.net/gh/MaYuHang1997/olbaid-video-digest@main/BV1D5SEBtENi/frames/f021.jpg)
+![BV1D5SEBtENi](https://cdn.jsdelivr.net/gh/MaYuHang1997/olbaid-video-digest@main/BV1D5SEBtENi/frames/f040.jpg)
