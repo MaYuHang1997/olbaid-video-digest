@@ -99,11 +99,13 @@ def fetch_bili(bvid):
         out['subtitles'] = got
     return out
 
-def ask_video(video_bytes_b64, prompt, fps, max_tokens=3000):
+def ask_video(video_bytes_b64, prompt, fps, max_tokens=4000, effort='low'):
+    # 分镜为感知转述任务：低思考档防 reasoning 耗尽 max_tokens 致空正文
     body = {"model": "qwen4", "messages": [{"role": "user", "content": [
         {"type": "video_url", "video_url": {"url": "data:video/mp4;base64," + video_bytes_b64}},
         {"type": "text", "text": prompt}]}],
-        "max_tokens": max_tokens, "stream": False, "mm_processor_kwargs": {"fps": fps}}
+        "max_tokens": max_tokens, "stream": False, "mm_processor_kwargs": {"fps": fps},
+        "chat_template_kwargs": {"reasoning_effort": effort}}
     req = urllib.request.Request(SERVER + '/v1/chat/completions',
         data=json.dumps(body).encode('utf-8'), headers={'Content-Type': 'application/json'})
     with urllib.request.urlopen(req, timeout=900) as r:
@@ -143,11 +145,24 @@ def gen_digest(video, dur, fps):
         )
         t0 = time.time()
         txt = ask_video(b64, segprompt, fps)
-        print(f'seg {i} [{st:.0f}-{en:.0f}s] done in {time.time()-t0:.0f}s')
+        for retry in range(2):
+            if txt and txt.strip():
+                break
+            print(f'seg {i} EMPTY, retry {retry+1}')
+            time.sleep(3)
+            txt = ask_video(b64, segprompt, fps)
+        if not (txt and txt.strip()):
+            print(f'seg {i} STILL EMPTY AFTER RETRIES'); sys.exit(3)
+        print(f'seg {i} [{st:.0f}-{en:.0f}s] done in {time.time()-t0:.0f}s, {len(txt)} chars')
         parts.append(f'<!-- seg {i}: {st:.0f}-{en:.0f}s -->\n' + txt)
-        m = re.search(r'##\s*片段摘要\s*\n+(.+)', txt)
+        m = re.search(r'#{1,3}\s*片段摘要\s*\n+\s*(.+)', txt)
         if m:
             summaries.append(f'[{st:.0f}-{en:.0f}s] ' + m.group(1).strip())
+        else:
+            first = next((l.strip() for l in txt.splitlines()
+                          if l.strip() and not l.strip().startswith('#')), '')
+            if first:
+                summaries.append(f'[{st:.0f}-{en:.0f}s] ' + first[:120])
         os.remove(clip)
     head = ('## 一句话摘要\n' + '；'.join(summaries) + '\n\n'
             '## 分镜（全片，按时间顺序，绝对秒数）\n\n')

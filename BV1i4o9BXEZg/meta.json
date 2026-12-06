@@ -16,6 +16,6 @@
   "danmaku_fetched": 1800,
   "has_subtitles": false,
   "model": "Qwen4-35B-A3B (UD-IQ4_XS, ROCm10+MTP, local llama.cpp b13002)",
-  "generated_at": "2026-12-06T19:51:02+08:00",
+  "generated_at": "2026-12-06T20:26:38+08:00",
   "note": "digest 为有损转述,时间戳为模型估计;关键帧稀疏采样;评论/弹幕为免登录接口实抓子集,非全量"
 }
