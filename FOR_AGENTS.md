@@ -13,8 +13,10 @@
 
 ## URL 规则（远程消费）
 
-- GitHub raw：`https://raw.githubusercontent.com/MaYuHang1997/olbaid-video-digest/main/<slug>/digest.md`
-- 图片/bili.json 同规则替换路径；国内网络若 raw 不可达，用镜像或让主人转存 Gitee
+- GitHub raw：`https://raw.githubusercontent.com/<owner>/olbaid-video-digest/main/<slug>/digest.md`
+- **国内可达镜像（推荐）**：`https://cdn.jsdelivr.net/gh/<owner>/olbaid-video-digest@main/<slug>/digest.md`（jsDelivr CDN，实测可达；raw 在国内常被墙）
+- 图片/bili.json 同规则替换路径；首页预览图已用 jsDelivr 链
+- 若 jsDelivr 亦不可达，用 `https://gcore.jsdelivr.net/gh/...` 备用节点或 API contents 接口（base64）
 
 ## 证据边界（引用前必读）
 

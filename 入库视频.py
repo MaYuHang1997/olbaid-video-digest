@@ -280,8 +280,12 @@ def main():
         lines += ['', '## 最新入栈预览', '']
         lframes = sorted(os.listdir(os.path.join(repo, latest['slug'], 'frames')))
         pick = [lframes[0], lframes[len(lframes)//2], lframes[-1]] if len(lframes) >= 3 else lframes
+        rr = run(['git', 'remote', 'get-url', 'origin'], cwd=repo).stdout.strip()
+        mm = re.search(r'github\.com[:/]([^/]+/[^/.]+?)(?:\.git)?$', rr)
+        ghpath = mm.group(1) if mm else 'MaYuHang1997/olbaid-video-digest'
         for fn in pick:
-            lines.append(f"![{latest['slug']}]({latest['slug']}/frames/{fn})")
+            # raw.githubusercontent 在国内常被墙；jsDelivr CDN 镜像实测可达
+            lines.append(f"![{latest['slug']}](https://cdn.jsdelivr.net/gh/{ghpath}@main/{latest['slug']}/frames/{fn})")
     with open(os.path.join(repo, 'README.md'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
     print('README rebuilt,', len(entries), 'entries')
