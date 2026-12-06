@@ -99,6 +99,60 @@ def fetch_bili(bvid):
         out['subtitles'] = got
     return out
 
+def ask_video(video_bytes_b64, prompt, fps, max_tokens=3000):
+    body = {"model": "qwen4", "messages": [{"role": "user", "content": [
+        {"type": "video_url", "video_url": {"url": "data:video/mp4;base64," + video_bytes_b64}},
+        {"type": "text", "text": prompt}]}],
+        "max_tokens": max_tokens, "stream": False, "mm_processor_kwargs": {"fps": fps}}
+    req = urllib.request.Request(SERVER + '/v1/chat/completions',
+        data=json.dumps(body).encode('utf-8'), headers={'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=900) as r:
+        res = json.load(r)
+    return res['choices'][0]['message']['content']
+
+FULL_PROMPT = (
+    '你是视频分镜员。请把这个视频嚼碎，输出 Markdown，包含：\n'
+    '## 一句话摘要\n## 角色与场景\n## 分镜（按时间顺序，每条格式：`[起-止秒] 画面描述`，尽量给准确秒数）\n'
+    '## 烧录字幕（画面里出现的文字，逐条带出现秒数；没有就写"无"）\n'
+    '## 氛围与风格\n只输出 Markdown，不要多余解释。'
+)
+
+def gen_digest(video, dur, fps):
+    """短视频单遍；长视频按4分钟分段各自生成再合并，防输出截断"""
+    if dur <= 260:
+        with open(video, 'rb') as f:
+            return ask_video(base64.b64encode(f.read()).decode(), FULL_PROMPT, fps)
+    seg = 240
+    n = int((dur + seg - 1) // seg)
+    parts, summaries = [], []
+    for i in range(n):
+        st = i * seg
+        en = min(dur, st + seg)
+        clip = os.path.join(BASE, 'video-tools', 'downloads', f'_seg{i}.mp4')
+        r = run([FF, '-y', '-v', 'error', '-ss', str(st), '-to', str(en), '-i', video,
+                 '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28', '-an', clip])
+        if r.returncode != 0:
+            print('SEG CUT FAIL', i, r.stderr[-200:]); continue
+        with open(clip, 'rb') as f:
+            b64 = base64.b64encode(f.read()).decode()
+        segprompt = (
+            f'你是视频分镜员。这是原视频第 {st:.0f}-{en:.0f} 秒的片段（片段内时间从0开始）。\n'
+            f'请输出 Markdown：\n## 片段摘要（一句话）\n'
+            f'## 分镜（按时间顺序，每条格式：`[起-止秒] 画面描述`，秒数用**原视频绝对时间**=片段内时间+{st:.0f}）\n'
+            f'## 烧录字幕（画面文字，带绝对秒数；没有写"无"）\n只输出 Markdown。'
+        )
+        t0 = time.time()
+        txt = ask_video(b64, segprompt, fps)
+        print(f'seg {i} [{st:.0f}-{en:.0f}s] done in {time.time()-t0:.0f}s')
+        parts.append(f'<!-- seg {i}: {st:.0f}-{en:.0f}s -->\n' + txt)
+        m = re.search(r'##\s*片段摘要\s*\n+(.+)', txt)
+        if m:
+            summaries.append(f'[{st:.0f}-{en:.0f}s] ' + m.group(1).strip())
+        os.remove(clip)
+    head = ('## 一句话摘要\n' + '；'.join(summaries) + '\n\n'
+            '## 分镜（全片，按时间顺序，绝对秒数）\n\n')
+    return head + '\n\n'.join(parts)
+
 def main():
     args = list(sys.argv[1:])
     slug = None; repo = REPO; push = True
@@ -149,24 +203,8 @@ def main():
     if not os.path.exists(dpath):
         if not health():
             print('SERVER 8082 DOWN — 先启动 Qwen4 服务再跑'); sys.exit(2)
-        with open(video, 'rb') as f:
-            b64 = base64.b64encode(f.read()).decode()
-        prompt = (
-            '你是视频分镜员。请把这个视频嚼碎，输出 Markdown，包含：\n'
-            '## 一句话摘要\n## 角色与场景\n## 分镜（按时间顺序，每条格式：`[起-止秒] 画面描述`，尽量给准确秒数）\n'
-            '## 烧录字幕（画面里出现的文字，逐条带出现秒数；没有就写"无"）\n'
-            '## 氛围与风格\n只输出 Markdown，不要多余解释。'
-        )
-        body = {"model": "qwen4", "messages": [{"role": "user", "content": [
-            {"type": "video_url", "video_url": {"url": "data:video/mp4;base64," + b64}},
-            {"type": "text", "text": prompt}]}],
-            "max_tokens": 3000, "stream": False, "mm_processor_kwargs": {"fps": fps}}
-        req = urllib.request.Request(SERVER + '/v1/chat/completions',
-            data=json.dumps(body).encode('utf-8'), headers={'Content-Type': 'application/json'})
         t0 = time.time()
-        with urllib.request.urlopen(req, timeout=900) as r:
-            res = json.load(r)
-        content = res['choices'][0]['message']['content']
+        content = gen_digest(video, dur, fps)
         head = [f"> **原片**：{bili.get('title')}",
                 f"> **UP主/版权方**：{(bili.get('owner') or {}).get('name')}（B站 UID {(bili.get('owner') or {}).get('mid')}）",
                 f"> **来源**：{source_url}",
