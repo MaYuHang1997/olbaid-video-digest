@@ -12,11 +12,12 @@
 
 | 入栈 | 标题 | UP主/版权方 | 时长 | 帧 | 评论(抓/总) | 分镜 | 来源 |
 |---|---|---|---|---|---|---|---|
+| BV1D5SEBtENi | “一个共产主义幽灵，在资本主义上空盘旋！” | 影视安利菌丶 | 105.7s | 40 | 3/4901 | [digest](BV1D5SEBtENi/digest.md) | [链接](https://www.bilibili.com/video/BV1D5SEBtENi) |
 | BV1GJ411x7h7 | 【官方 MV】Never Gonna Give You Up - Rick Astley | 索尼音乐中国 | 212.31s | 40 | 3/243163 | [digest](BV1GJ411x7h7/digest.md) | [链接](https://www.bilibili.com/video/BV1GJ411x7h7) |
 | BV1i4o9BXEZg | 【叉寄】豆包大小姐想教我打牌（500一小时） | 叉寄 | 788.41s | 79 | 3/4934 | [digest](BV1i4o9BXEZg/digest.md) | [链接](https://www.bilibili.com/video/BV1i4o9BXEZg) |
 
 ## 最新入栈预览
 
-![BV1i4o9BXEZg](BV1i4o9BXEZg/frames/f001.jpg)
-![BV1i4o9BXEZg](BV1i4o9BXEZg/frames/f040.jpg)
-![BV1i4o9BXEZg](BV1i4o9BXEZg/frames/f079.jpg)
+![BV1D5SEBtENi](BV1D5SEBtENi/frames/f001.jpg)
+![BV1D5SEBtENi](BV1D5SEBtENi/frames/f021.jpg)
+![BV1D5SEBtENi](BV1D5SEBtENi/frames/f040.jpg)
