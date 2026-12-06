@@ -1,0 +1,21 @@
+{
+  "slug": "BV1i4o9BXEZg",
+  "bvid": "BV1i4o9BXEZg",
+  "source_url": "https://www.bilibili.com/video/BV1i4o9BXEZg",
+  "source_sha256": "B18CFDF9F011056B9413C25E454F261AB4284430D80333D0896A6497EFCC7C77",
+  "duration_sec": 788.41,
+  "width": 1280,
+  "height": 720,
+  "fps_extract": 0.1,
+  "frames": 79,
+  "bili_title": "【叉寄】豆包大小姐想教我打牌（500一小时）",
+  "bili_uploader": "叉寄",
+  "bili_uploader_id": 430336182,
+  "comments_total": 4934,
+  "comments_fetched": 3,
+  "danmaku_fetched": 1800,
+  "has_subtitles": false,
+  "model": "Qwen4-35B-A3B (UD-IQ4_XS, ROCm10+MTP, local llama.cpp b13002)",
+  "generated_at": "2026-12-06T19:34:59+08:00",
+  "note": "digest 为有损转述,时间戳为模型估计;关键帧稀疏采样;评论/弹幕为免登录接口实抓子集,非全量"
+}
