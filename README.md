@@ -13,7 +13,6 @@
 | 入栈 | 标题 | UP主/版权方 | 时长 | 帧 | 评论(抓/总) | 分镜 | 来源 |
 |---|---|---|---|---|---|---|---|
 | BV1GJ411x7h7 | 【官方 MV】Never Gonna Give You Up - Rick Astley | 索尼音乐中国 | 212.31s | 40 | 3/243163 | [digest](BV1GJ411x7h7/digest.md) | [链接](https://www.bilibili.com/video/BV1GJ411x7h7) |
-| QQ20261113-05930 | QQ20261113-05930 | （未署名） | 20.62s | 10 | ?/? | [digest](QQ20261113-05930/digest.md) | [链接](None) |
 
 ## 最新入栈预览
 
